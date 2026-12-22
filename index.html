@@ -38,7 +38,7 @@ try{let s=null,store=null;for(const st of [localStorage,sessionStorage]){try{con
 if(!s)throw Error('Entre com a conta do proprietário para abrir este aplicativo.');
 if(s.expires_at<Date.now()/1000+30){const r=await fetch(base+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:s.refresh_token}),cache:'no-store'});if(!r.ok)throw Error('Sua sessão terminou. Entre novamente.');const v=await r.json();s={...v,expires_at:Date.now()/1000+v.expires_in,savedAt:Date.now()};store.setItem(storage,JSON.stringify(s));}
 const r=await fetch(base+'/rest/v1/portal_pages?select=html&app_id=eq.'+encodeURIComponent(id),{headers:{apikey:key,Authorization:'Bearer '+s.access_token},cache:'no-store'});if(!r.ok)throw Error('Sua sessão terminou. Entre novamente.');const rows=await r.json();if(!rows[0]?.html)throw Error('Este aplicativo é exclusivo da conta do proprietário.');
-document.open();document.write(rows[0].html);document.close();
+let html=rows[0].html;const mf='<script src="meta-final.js?v=1"><\/script>';html=html.includes('</body>')?html.replace('</body>',mf+'</body>'):html+mf;document.open();document.write(html);document.close();
 }catch(e){status.textContent=e.message||'Não foi possível conferir seu acesso.';}
 })();
 </script>
