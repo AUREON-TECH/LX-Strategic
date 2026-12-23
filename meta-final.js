@@ -33,7 +33,7 @@ function roomCalc(id){
  var metaTotal=metas.reduce(function(a,b){return a+n(b)},0);
  var casais=0,vendas=0,vgv=0,metaAteHoje=0,restantesDias=0,metaRestanteDias=0;
  real.forEach(function(r,i){casais+=n(r.casais);vendas+=n(r.vendas);vgv+=n(r.vgv);});
- metas.forEach(function(m,i){if(i<ti)metaAteHoje+=n(m);if(i>=ti&&n(m)>0){restantesDias++;metaRestanteDias+=n(m);}});
+ metas.forEach(function(m,i){if(i<ti||(i===ti&&real[i].casais!==''))metaAteHoje+=n(m);if(i>=ti&&n(m)>0){restantesDias++;metaRestanteDias+=n(m);}});
  var faltam=Math.max(0,metaTotal-casais);
  var saldo=casais-metaAteHoje;
  var eff=casais?vendas/casais*100:0;
@@ -66,7 +66,14 @@ var css=''
 +'#mf button.act{background:#d4af37;color:#000;border:0;border-radius:12px;padding:12px 18px;font-weight:800;cursor:pointer;margin:4px 6px 4px 0}'
 +'#mf button.ghost{background:#161616;color:#fff;border:1px solid #333;border-radius:12px;padding:12px 18px;font-weight:700;cursor:pointer;margin:4px 6px 4px 0}'
 +'#mf input{background:#111;color:#fff;border:1px solid #333;border-radius:10px;padding:9px;width:86px;font-size:15px;text-align:right}'
-+'#mf .scroll{overflow-x:auto}#mf .muted{color:#aaa}#mf .pos{color:#22c55e;font-weight:800}#mf .neg{color:#ef4444;font-weight:800}';
++'#mf .scroll{overflow-x:auto}#mf .muted{color:#aaa}#mf .pos{color:#22c55e;font-weight:800}#mf .neg{color:#ef4444;font-weight:800}'
++'#mf .quick{border:1px solid #d4af37;border-radius:16px;padding:16px;margin:14px 0 4px;background:#141003}'
++'#mf .quick h2{margin:0 0 2px;font-size:19px}#mf .qrow{display:grid;grid-template-columns:170px 1fr 1fr 1.4fr;gap:10px;align-items:end;margin-top:12px}'
++'#mf .qrow .qname{font-weight:800;padding-bottom:12px}#mf .qrow label{display:block;color:#aaa;font-size:11px;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}'
++'#mf .qrow input{width:100%;min-height:50px;font-size:18px;font-weight:700;padding:10px}'
++'#mf .qsave{width:100%;min-height:54px;font-size:17px;margin-top:14px}'
++'#mf .saved{background:#052e16;border:1px solid #22c55e;color:#bbf7d0;border-radius:12px;padding:12px 14px;font-weight:700;margin:12px 0 0}'
++'@media(max-width:640px){#mf .qrow{grid-template-columns:1fr 1fr 1.3fr}#mf .qrow .qname{grid-column:1/-1;padding-bottom:0}#mf .qrow .qnote{grid-column:1/-1!important;padding-bottom:0!important}}';
 var style=document.createElement('style');style.textContent=css;document.head.appendChild(style);
 var btn=document.createElement('button');btn.id='mf-btn';btn.textContent='🎯 META FINAL';
 btn.title='META FINAL — DEZEMBRO 2026';document.body.appendChild(btn);
@@ -137,6 +144,29 @@ function editPanel(){
  +'<button class="ghost" id="mf-reset">Restaurar metas originais</button></p></div>';
  return h;
 }
+var savedMsg='';
+function quickPanel(){
+ var ti=todayIdx();if(ti>=DAYS.length)return'';
+ var metaHoje=0,realHoje=0,lancado=false;
+ ROOMS.forEach(function(r){metaHoje+=n(S.metas[r.id][ti]);realHoje+=n(S.realizado[r.id][ti].casais);
+  if(S.realizado[r.id][ti].casais!=='')lancado=true;});
+ var h='<div class="quick"><h2>⚡ Lançar hoje — '+dayLabel(DAYS[ti])+'</h2>'
+ +'<span class="muted">Meta do dia: <b style="color:#fff">'+fmt(metaHoje)+' casais</b>'
+ +(lancado?' · já lançado: <b style="color:#fff">'+fmt(realHoje)+'/'+fmt(metaHoje)+'</b> — pode corrigir e salvar de novo.':' · ainda não lançado.')
+ +' Só o dia de hoje, sem caçar linha na tabela.</span>';
+ ROOMS.forEach(function(r){
+  var m=n(S.metas[r.id][ti]),real=S.realizado[r.id][ti];
+  if(m===0){h+='<div class="qrow"><div class="qname" style="color:'+r.color+'">'+r.name+'</div>'
+   +'<div class="muted qnote" style="grid-column:2/-1;padding-bottom:12px">Sem meta hoje (funciona de quinta a domingo).</div></div>';return;}
+  h+='<div class="qrow"><div class="qname" style="color:'+r.color+'">'+r.name+'<br><span class="muted" style="font-weight:600">meta '+fmt(m)+' casais</span></div>'
+  +'<div><label>Casais</label><input data-q="'+r.id+':casais" type="number" inputmode="numeric" min="0" value="'+real.casais+'" placeholder="0"></div>'
+  +'<div><label>Vendas</label><input data-q="'+r.id+':vendas" type="number" inputmode="numeric" min="0" value="'+real.vendas+'" placeholder="0"></div>'
+  +'<div><label>VGV (R$)</label><input data-q="'+r.id+':vgv" type="number" inputmode="numeric" min="0" value="'+real.vgv+'" placeholder="0"></div></div>';
+ });
+ h+='<button class="act qsave" id="mf-qsave">💾 Salvar lançamento de hoje</button>'
+ +(savedMsg?'<p class="saved">'+savedMsg+'</p>':'')+'</div>';
+ return h;
+}
 function render(){
  var old=document.getElementById('mf');if(old)old.remove();
  var calc=ROOMS.map(function(r){return roomCalc(r.id)});
@@ -146,6 +176,7 @@ function render(){
  var el=document.createElement('div');el.id='mf';
  el.innerHTML='<div class="wrap">'
  +'<button class="ghost" id="mf-close">← Voltar ao LX</button>'
+ +'<a class="ghost" href="https://aureon-tech.github.io/PORTAL-/" style="display:inline-block;text-decoration:none;border-radius:12px;padding:12px 18px;font-weight:700;margin:4px 6px 4px 0;background:#161616;color:#fff;border:1px solid #333">⌂ Portal X</a>'
  +'<p class="sub">Meta Final — Dezembro 2026 · 22 a 31/12 · Raphael Bueno, Gerente Geral de Captação</p>'
  +'<h1>OPERAÇÃO <span>RETA FINAL 2026</span></h1>'
  +'<p class="big">10 dias. 3 salas. 1 objetivo.</p>'
@@ -159,6 +190,7 @@ function render(){
  +'<div class="kpi"><span>VGV realizado</span><b>'+money(tot.vgv)+'</b>ticket '+(tot.vendas?money(tot.vgv/tot.vendas):'—')+'</div>'
  +'<div class="kpi"><span>Contagem regressiva</span><b style="font-size:17px">'+countdown()+'</b></div>'
  +'</div>'
+ +quickPanel()
  +'<button class="act" id="mf-edit">'+(editing?'Fechar edição':'✏️ Editar metas e lançar realizado')+'</button>'
  +'<span class="muted">Capital funciona de quinta a domingo, 4 casais por dia de funcionamento. Só resultados de 22 a 31/12 contam nesta operação.</span></div>'
  +(editing?editPanel():'')
@@ -169,6 +201,17 @@ function render(){
  document.body.appendChild(el);
  document.getElementById('mf-close').onclick=function(){el.remove();};
  document.getElementById('mf-edit').onclick=function(){editing=!editing;render();};
+ var qsave=document.getElementById('mf-qsave');
+ if(qsave)qsave.onclick=function(){
+  var ti=todayIdx(),parts=[],tm=0,tr=0;
+  el.querySelectorAll('[data-q]').forEach(function(inp){var p=inp.getAttribute('data-q').split(':');
+   S.realizado[p[0]][ti][p[1]]=inp.value;});
+  ROOMS.forEach(function(r){var m=n(S.metas[r.id][ti]);if(m===0)return;
+   var v=n(S.realizado[r.id][ti].casais);tm+=m;tr+=v;
+   parts.push(r.name+' '+fmt(v)+'/'+fmt(m));});
+  save();
+  savedMsg='✅ Salvo — '+dayLabel(DAYS[ti])+': '+parts.join(' · ')+' · dia '+fmt(tr)+'/'+fmt(tm)+' casais. Tudo recalculado.';
+  render();};
  if(editing){
   document.getElementById('mf-save').onclick=function(){
    S.eficiencia=n(document.getElementById('mf-eff').value);S.ticket=n(document.getElementById('mf-ticket').value);
