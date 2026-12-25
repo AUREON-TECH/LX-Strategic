@@ -20,6 +20,15 @@ function defaults(){return{
 };}
 function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&v.metas&&v.realizado)return v;}catch(e){}return defaults();}
 var S=load();
+ /* Realizado 22-24/12 das planilhas emitidas em 25/12/2026: preenche so o que
+    estiver vazio, nunca apaga lancamento do Raphael. DREAMS 22:13/2, 23:20/8,
+    24:12/18 (recorde EDSON ADRIANO, 18 cotas em 1 dia); ROMANTIC 22:9/0.
+    ROMANTIC/CAPITAL 23-24/12 sem arquivo: ficam pra lancar. */
+ (function(){var seed={dreams:[{casais:'13',vendas:'2',vgv:'170000'},{casais:'20',vendas:'8',vgv:'689600'},{casais:'12',vendas:'18',vgv:'1296000'}],
+  romantic:[{casais:'9',vendas:'0',vgv:'0'}]};
+  Object.keys(seed).forEach(function(id){seed[id].forEach(function(v,i){
+   if(S.realizado[id][i].casais===''){S.realizado[id][i]=v;}});});save();})();
+
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 function n(v){var x=parseFloat(String(v).replace(/\./g,'').replace(',','.'));return isNaN(x)?0:x;}
 function fmt(v){return Math.round(v).toLocaleString('pt-BR');}
@@ -72,6 +81,16 @@ var css=''
 +'#mf .qrow .qname{font-weight:800;padding-bottom:12px}#mf .qrow label{display:block;color:#aaa;font-size:11px;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}'
 +'#mf .qrow input{width:100%;min-height:50px;font-size:18px;font-weight:700;padding:10px}'
 +'#mf .qsave{width:100%;min-height:54px;font-size:17px;margin-top:14px}'
++'#mf .ritmo{border:1px solid #333;border-radius:12px;padding:12px 14px;margin:10px 0 0;background:#111;font-weight:700}'
++'#mf .qbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}'
++'#mf .qbtns button,#mf .qbtns a{min-height:52px;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;border-radius:12px;font-weight:800;font-size:15px;padding:10px}'
++'#mf .qbtns button{background:#161616;color:#fff;border:1px solid #d4af37;cursor:pointer}'
++'#mf .qbtns a{background:#052e16;color:#bbf7d0;border:1px solid #22c55e}'
++'#mf .qbtns button:disabled{opacity:.45;cursor:not-allowed}'
++'@media(max-width:640px){#mf .qbtns{grid-template-columns:1fr}}'
++'#mf .warn{background:#2a1d00;border:1px solid #eab308;color:#fde68a;border-radius:12px;padding:12px 14px;font-weight:700;margin:12px 0 0}'
++'#mf .qdays{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}#mf .qdays button{min-height:44px;border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer;background:#161616;color:#fff;border:1px solid #444}'
++'#mf .qdays button.on{background:#d4af37;color:#000;border-color:#d4af37}'
 +'#mf .saved{background:#052e16;border:1px solid #22c55e;color:#bbf7d0;border-radius:12px;padding:12px 14px;font-weight:700;margin:12px 0 0}'
 +'@media(max-width:640px){#mf .qrow{grid-template-columns:1fr 1fr 1.3fr}#mf .qrow .qname{grid-column:1/-1;padding-bottom:0}#mf .qrow .qnote{grid-column:1/-1!important;padding-bottom:0!important}}';
 var style=document.createElement('style');style.textContent=css;document.head.appendChild(style);
@@ -144,27 +163,85 @@ function editPanel(){
  +'<button class="ghost" id="mf-reset">Restaurar metas originais</button></p></div>';
  return h;
 }
-var savedMsg='';
+var savedMsg='';var warnMsg='';var quickDay=null;
+function dayLaunched(i){var ok=false;ROOMS.forEach(function(r){if(n(S.metas[r.id][i])>0&&S.realizado[r.id][i].casais!=='')ok=true;});return ok;}
+function conferencias(i){var out=[];
+ ROOMS.forEach(function(r){var real=S.realizado[r.id][i],c=n(real.casais),v=n(real.vendas),g=n(real.vgv);
+  if(v>c)out.push(r.name+': '+fmt(v)+' vendas para '+fmt(c)+' casais — confira se não trocou os campos.');
+  if(g>0&&v===0)out.push(r.name+': VGV de '+money(g)+' sem venda lançada — confira as vendas.');
+  if(v>0&&g===0)out.push(r.name+': '+plural(v,'venda','vendas')+' sem VGV — confira o valor.');
+  if(real.casais===''&&(v>0||g>0))out.push(r.name+': vendas/VGV lançados sem casais — confira os casais.');});
+ return out;}
+function plural(v,um,muitos){return fmt(v)+' '+(v===1?um:muitos);}
+function fechamentoTexto(dia){
+ var ti=(dia==null?todayIdx():dia);if(ti>=DAYS.length)ti=DAYS.length-1;if(ti<0)ti=0;
+ var lines=['🏆 FECHAMENTO — '+dayLabel(DAYS[ti])+' · META FINAL'],dm=0,dc=0,dv=0,dvgv=0;
+ ROOMS.forEach(function(r){var m=n(S.metas[r.id][ti]),real=S.realizado[r.id][ti];
+  if(m===0&&real.casais==='')return;
+  dm+=m;dc+=n(real.casais);dv+=n(real.vendas);dvgv+=n(real.vgv);
+  lines.push(r.name+': '+fmt(n(real.casais))+'/'+fmt(m)+' casais · '+plural(n(real.vendas),'venda','vendas')+' · '+money(n(real.vgv)));});
+ lines.push('Dia: '+fmt(dc)+'/'+fmt(dm)+' casais · '+plural(dv,'venda','vendas')+' · '+money(dvgv));
+ var tot={meta:0,casais:0,saldo:0};
+ ROOMS.forEach(function(r){var c=roomCalc(r.id);tot.meta+=c.metaTotal;tot.casais+=c.casais;tot.saldo+=c.saldo;});
+ lines.push('Acumulado 22/12 a '+dayLabel(DAYS[ti])+': '+fmt(tot.casais)+'/'+fmt(tot.meta)+' casais · saldo '+(tot.saldo>=0?'+':'')+fmt(tot.saldo)+' até hoje · faltam '+fmt(Math.max(0,tot.meta-tot.casais)));
+ return lines.join('\n');
+}
+function ritmoHtml(tot){
+ var ti=todayIdx(),esperado=0,lancadoHoje=false;
+ ROOMS.forEach(function(r){esperado+=roomCalc(r.id).metaAteHoje;
+  if(ti<DAYS.length&&S.realizado[r.id][ti].casais!=='')lancadoHoje=true;});
+ if(!esperado)return'';
+ var pctEsp=tot.casais/esperado*100,faltam=Math.max(0,tot.meta-tot.casais);
+ var dias=ti>=DAYS.length?0:(lancadoHoje?DAYS.length-ti-1:DAYS.length-ti);
+ var media=dias?faltam/dias:0;
+ var cor=pctEsp>=100?'#22c55e':(pctEsp>=80?'#eab308':'#ef4444');
+ return '<p class="ritmo">🎯 Ritmo até hoje: <span style="color:'+cor+'">'+fmt(tot.casais)+' de '+fmt(esperado)+' casais esperados ('+pct(pctEsp)+')</span>'
+  +(lancadoHoje?'':' · sem contar hoje, ainda não lançado')
+  +(dias>0?' · faltam <b>'+fmt(faltam)+'</b> '+(lancadoHoje?'nos próximos ':'em ')+dias+' '+(dias===1?'dia':'dias')+(lancadoHoje?'':' contando hoje')+' — média de <b>'+pct(media).replace('%','')+'/dia</b> pra bater os '+fmt(tot.meta)+'.'
+          :' · faltam <b>'+fmt(faltam)+'</b> pra bater os '+fmt(tot.meta)+'.')
+  +'</p>';
+}
 function quickPanel(){
  var ti=todayIdx();if(ti>=DAYS.length)return'';
- var metaHoje=0,realHoje=0,lancado=false;
- ROOMS.forEach(function(r){metaHoje+=n(S.metas[r.id][ti]);realHoje+=n(S.realizado[r.id][ti].casais);
-  if(S.realizado[r.id][ti].casais!=='')lancado=true;});
- var h='<div class="quick"><h2>⚡ Lançar hoje — '+dayLabel(DAYS[ti])+'</h2>'
- +'<span class="muted">Meta do dia: <b style="color:#fff">'+fmt(metaHoje)+' casais</b>'
- +(lancado?' · já lançado: <b style="color:#fff">'+fmt(realHoje)+'/'+fmt(metaHoje)+'</b> — pode corrigir e salvar de novo.':' · ainda não lançado.')
- +' Só o dia de hoje, sem caçar linha na tabela.</span>';
+ if(quickDay==null||quickDay>ti||quickDay<0)quickDay=ti;
+ var qi=quickDay,ehHoje=qi===ti;
+ var metaDia=0,realDia=0,lancado=false,pendentes=[];
+ ROOMS.forEach(function(r){metaDia+=n(S.metas[r.id][qi]);realDia+=n(S.realizado[r.id][qi].casais);
+  if(S.realizado[r.id][qi].casais!=='')lancado=true;});
+ for(var i=0;i<ti;i++)if(!dayLaunched(i))pendentes.push(i);
+ var h='<div class="quick"><h2>⚡ Lançar '+(ehHoje?'hoje':'dia esquecido')+' — '+dayLabel(DAYS[qi])+'</h2>'
+ +'<span class="muted">Meta '+(ehHoje?'do dia':'de '+dayLabel(DAYS[qi]))+': <b style="color:#fff">'+fmt(metaDia)+' casais</b>'
+ +(lancado?' · já lançado: <b style="color:#fff">'+fmt(realDia)+'/'+fmt(metaDia)+'</b> — pode corrigir e salvar de novo.':' · ainda não lançado.')
+ +(ehHoje?' Só o dia de hoje, sem caçar linha na tabela.':' Lançando o dia que ficou pra trás, sem caçar linha na tabela.')+'</span>';
+ if(pendentes.length||!ehHoje){
+  h+='<div class="qdays" role="group" aria-label="Dia do lançamento">'
+   +'<button data-qday="'+ti+'" class="'+(ehHoje?'on':'')+'">Hoje · '+dayLabel(DAYS[ti])+'</button>';
+  pendentes.forEach(function(i){h+='<button data-qday="'+i+'" class="'+(qi===i?'on':'')+'">⚠️ '+(i===ti-1?'Ontem':'Esquecido')+' · '+dayLabel(DAYS[i])+' sem lançar</button>';});
+  if(!ehHoje&&pendentes.indexOf(qi)<0)h+='<button data-qday="'+qi+'" class="on">'+dayLabel(DAYS[qi])+'</button>';
+  h+='</div>';
+  if(ehHoje&&pendentes.length)h+='<p class="warn">⚠️ '+(pendentes.length===1?'Um dia passado ainda não foi lançado: ':'Dias passados ainda não lançados: ')
+   +pendentes.map(function(i){return dayLabel(DAYS[i]);}).join(', ')
+   +'. Toque no dia acima pra lançar aqui mesmo, sem abrir a edição.</p>';
+ }
  ROOMS.forEach(function(r){
-  var m=n(S.metas[r.id][ti]),real=S.realizado[r.id][ti];
+  var m=n(S.metas[r.id][qi]),real=S.realizado[r.id][qi];
   if(m===0){h+='<div class="qrow"><div class="qname" style="color:'+r.color+'">'+r.name+'</div>'
-   +'<div class="muted qnote" style="grid-column:2/-1;padding-bottom:12px">Sem meta hoje (funciona de quinta a domingo).</div></div>';return;}
+   +'<div class="muted qnote" style="grid-column:2/-1;padding-bottom:12px">Sem meta '+(ehHoje?'hoje':'neste dia')+' (funciona de quinta a domingo).</div></div>';return;}
   h+='<div class="qrow"><div class="qname" style="color:'+r.color+'">'+r.name+'<br><span class="muted" style="font-weight:600">meta '+fmt(m)+' casais</span></div>'
   +'<div><label>Casais</label><input data-q="'+r.id+':casais" type="number" inputmode="numeric" min="0" value="'+real.casais+'" placeholder="0"></div>'
   +'<div><label>Vendas</label><input data-q="'+r.id+':vendas" type="number" inputmode="numeric" min="0" value="'+real.vendas+'" placeholder="0"></div>'
   +'<div><label>VGV (R$)</label><input data-q="'+r.id+':vgv" type="number" inputmode="numeric" min="0" value="'+real.vgv+'" placeholder="0"></div></div>';
  });
- h+='<button class="act qsave" id="mf-qsave">💾 Salvar lançamento de hoje</button>'
- +(savedMsg?'<p class="saved">'+savedMsg+'</p>':'')+'</div>';
+ h+='<button class="act qsave" id="mf-qsave">💾 Salvar lançamento de '+dayLabel(DAYS[qi])+'</button>'
+ +(savedMsg?'<p class="saved">'+savedMsg+'</p>':'')
+ +(warnMsg?'<p class="warn">⚠️ Confira antes de mandar pros líderes:<br>'+warnMsg+'<br><span style="font-weight:600">Salvei do jeito que você digitou — se estiver certo, pode seguir.</span></p>':'')
+ +'<div class="qbtns"><button id="mf-copy"'+(lancado?'':' disabled')+'>📋 Copiar fechamento de '+dayLabel(DAYS[qi])+'</button>'
+ +(lancado?'<a id="mf-wa" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(fechamentoTexto(qi))+'">💬 Mandar no WhatsApp</a>'
+          :'<button disabled>💬 Mandar no WhatsApp</button>')
+ +'</div>'
+ +(lancado?'<p class="muted" style="margin:8px 0 0">Fechamento pronto do lançamento salvo — é só colar ou mandar pros líderes.</p>'
+          :'<p class="muted" style="margin:8px 0 0">Salve o lançamento de '+dayLabel(DAYS[qi])+' pra liberar o fechamento pronto pros líderes.</p>')
+ +'</div>';
  return h;
 }
 function render(){
@@ -182,6 +259,7 @@ function render(){
  +'<p class="big">10 dias. 3 salas. 1 objetivo.</p>'
  +'<div class="hero"><div class="big">'+fmt(tot.meta)+' CASAIS &nbsp;|&nbsp; '+fmt(tot.vendasProj)+' VENDAS &nbsp;|&nbsp; '+money(tot.vgvProj)+' EM VGV</div>'
  +'<div class="bar"><i style="width:'+Math.min(100,ating)+'%;background:'+statusColor(ating,false)+'"></i></div>'
+ +ritmoHtml(tot)
  +'<div class="kpis">'
  +'<div class="kpi"><span>Casais realizados</span><b>'+fmt(tot.casais)+' / '+fmt(tot.meta)+'</b>'+pct(ating)+'</div>'
  +'<div class="kpi"><span>Restantes</span><b>'+fmt(Math.max(0,tot.meta-tot.casais))+'</b>casais</div>'
@@ -202,8 +280,9 @@ function render(){
  document.getElementById('mf-close').onclick=function(){el.remove();};
  document.getElementById('mf-edit').onclick=function(){editing=!editing;render();};
  var qsave=document.getElementById('mf-qsave');
+ el.querySelectorAll('[data-qday]').forEach(function(b){b.onclick=function(){quickDay=+b.getAttribute('data-qday');savedMsg='';warnMsg='';render();};});
  if(qsave)qsave.onclick=function(){
-  var ti=todayIdx(),parts=[],tm=0,tr=0;
+  var ti=(quickDay==null?todayIdx():quickDay),parts=[],tm=0,tr=0;
   el.querySelectorAll('[data-q]').forEach(function(inp){var p=inp.getAttribute('data-q').split(':');
    S.realizado[p[0]][ti][p[1]]=inp.value;});
   ROOMS.forEach(function(r){var m=n(S.metas[r.id][ti]);if(m===0)return;
@@ -211,13 +290,25 @@ function render(){
    parts.push(r.name+' '+fmt(v)+'/'+fmt(m));});
   save();
   savedMsg='✅ Salvo — '+dayLabel(DAYS[ti])+': '+parts.join(' · ')+' · dia '+fmt(tr)+'/'+fmt(tm)+' casais. Tudo recalculado.';
+  warnMsg=conferencias(ti).join('<br>');
   render();};
+ var copyBtn=document.getElementById('mf-copy');
+ if(copyBtn&&!copyBtn.disabled)copyBtn.onclick=function(){
+  var texto=fechamentoTexto(quickDay),ok=function(){copyBtn.textContent='✅ Fechamento copiado!';};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(texto).then(ok).catch(function(){fallback();});}
+  else fallback();
+  function fallback(){var ta=document.createElement('textarea');ta.value=texto;document.body.appendChild(ta);ta.select();
+   try{document.execCommand('copy');ok();}catch(e){copyBtn.textContent='Não consegui copiar — tente de novo';}ta.remove();}
+ };
  if(editing){
   document.getElementById('mf-save').onclick=function(){
    S.eficiencia=n(document.getElementById('mf-eff').value);S.ticket=n(document.getElementById('mf-ticket').value);
    el.querySelectorAll('[data-m]').forEach(function(inp){var p=inp.getAttribute('data-m').split(':');S.metas[p[0]][+p[1]]=n(inp.value);});
    el.querySelectorAll('[data-r]').forEach(function(inp){var p=inp.getAttribute('data-r').split(':');S.realizado[p[0]][+p[1]][p[2]]=inp.value;});
-   save();editing=false;render();};
+   save();editing=false;
+   var avisos=[];for(var i=0;i<=Math.min(todayIdx(),DAYS.length-1);i++)conferencias(i).forEach(function(a){avisos.push(dayLabel(DAYS[i])+' · '+a);});
+   warnMsg=avisos.join('<br>');savedMsg='✅ Edição salva e tudo recalculado.';
+   render();};
   document.getElementById('mf-export').onclick=function(){
    var blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='meta-final-dezembro-2026.json';a.click();};
